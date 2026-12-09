@@ -1,0 +1,112 @@
+{
+ "_meta": {
+  "generated_at": "2026-12-09T11:29:57+05:30",
+  "vtracer": "vtracer 1.0.0",
+  "svgo": "4.1.0",
+  "python": "3.9.6",
+  "host": "macOS-27.2.1-arm64-arm-64bit"
+ },
+ "logo-flat": {
+  "name": "logo-flat",
+  "distinct_colours": 2162,
+  "soft_gradient": 3.9,
+  "ssim_1x": 0.9917,
+  "ssim_quarter": 0.999,
+  "de00_median": 0.21,
+  "paths": 1467,
+  "bytes": 94389,
+  "raw_bytes": 212349,
+  "raw_ssim_1x": 0.9914,
+  "raw_de00_median": 0.21,
+  "raw_paths": 1475,
+  "svgo_saving": 55.6,
+  "compress_seconds": 0.4,
+  "attempts": [
+   {
+    "factor": "class default",
+    "paths": 1475
+   }
+  ],
+  "seconds": 1.8,
+  "ok": true
+ },
+ "diagram": {
+  "name": "diagram",
+  "distinct_colours": 3,
+  "soft_gradient": 2.8,
+  "ssim_1x": 0.9928,
+  "ssim_quarter": 0.9987,
+  "de00_median": 0.2,
+  "paths": 2397,
+  "bytes": 517119,
+  "raw_bytes": 2550180,
+  "raw_ssim_1x": 0.9927,
+  "raw_de00_median": 0.2,
+  "raw_paths": 2831,
+  "svgo_saving": 79.7,
+  "compress_seconds": 1.2,
+  "attempts": [
+   {
+    "factor": "class default",
+    "paths": 2831
+   }
+  ],
+  "seconds": 5.0,
+  "ok": true
+ },
+ "emblem": {
+  "name": "emblem",
+  "distinct_colours": 68103,
+  "soft_gradient": 12.0,
+  "ssim_1x": 0.971,
+  "ssim_quarter": 0.9971,
+  "de00_median": 0.2,
+  "paths": 48327,
+  "bytes": 3333013,
+  "raw_bytes": 7942896,
+  "raw_ssim_1x": 0.9715,
+  "raw_de00_median": 0.2,
+  "raw_paths": 48407,
+  "svgo_saving": 58.0,
+  "compress_seconds": 40.2,
+  "attempts": [
+   {
+    "factor": "class default",
+    "paths": 48407
+   }
+  ],
+  "seconds": 49.2,
+  "ok": true
+ },
+ "poster": {
+  "name": "poster",
+  "distinct_colours": 165920,
+  "soft_gradient": 47.9,
+  "ssim_1x": 0.9211,
+  "ssim_quarter": 0.9345,
+  "de00_median": 1.96,
+  "paths": 74353,
+  "bytes": 7364566,
+  "raw_bytes": 14697338,
+  "raw_ssim_1x": 0.9214,
+  "raw_de00_median": 1.96,
+  "raw_paths": 74354,
+  "svgo_saving": 49.9,
+  "compress_seconds": 122.9,
+  "attempts": [
+   {
+    "factor": "class default",
+    "paths": 74354
+   }
+  ],
+  "seconds": 177.1,
+  "ok": true
+ },
+ "photo": {
+  "name": "photo",
+  "colours": 249,
+  "action": "refused",
+  "ok": true,
+  "why": "photograph, expect refusal"
+ }
+}
