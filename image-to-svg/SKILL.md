@@ -1,30 +1,17 @@
 ---
 name: image-to-svg
-description: Convert a JPEG or PNG into a vector SVG composed of paths, then verify it against the source. Covers setup, trace settings, supersampling, compression, and the measurement errors that make a correct conversion look broken. Use when converting a raster asset to vector, preparing artwork for large-format print, or checking whether an existing "SVG" is genuinely vector.
+description: Convert a JPEG or PNG into a vector SVG of paths and verify it against the source. Covers setup, tracing, compression and why a correct conversion can look broken. Use for raster-to-vector or large-format print.
 ---
 
 # Raster to vector
 
-The deliverable is a vector file made of `<path>` elements. No embedded bitmap, no
-font references, no hand-drawn approximation. Verify it against the source before
-handing it over.
-
-## Choose the approach
-
-| requirement | approach |
-|---|---|
-| Matches the source, scales to any size, will be compared against it | Trace |
-| Text and shapes must stay editable | Rebuild, or trace and hand off to a designer |
-| Photograph, or gradients across large areas | Tracing flattens them; report this before starting |
-
-A trace is not editable like a design file. A rebuild will not match the source.
-Neither approach satisfies both requirements.
+Deliverable: a vector file of `<path>` elements, no embedded bitmap, font
+reference or hand-drawn approximation, verified against the source. Text is
+outlined; rebuild for editable text.
 
 ## Setup
 
-First run on a new machine needs four things: the tracer, the compressor, the
-Python dependencies, and a Chrome binary for measurement. The commands below are
-macOS with Homebrew; the table after them covers other platforms.
+Commands are macOS with Homebrew; on other platforms install the same tools and use the asset names below.
 
 ```bash
 # 1. vtracer — release binary, not in Homebrew
@@ -34,40 +21,36 @@ curl -L -o /tmp/vtracer.tar.gz \
 tar -xzf /tmp/vtracer.tar.gz -C ~/.local/bin vtracer
 export PATH="$HOME/.local/bin:$PATH"   # add to your shell profile
 
-# 2. svgo — the compressor (v4 or newer; v3 enables plugins this skill assumes are off)
+# 2. svgo (v4 or newer)
 npm i -g svgo
 
-# 3. Python dependencies for scripts/verify.py
-#    --user targets the interpreter that runs the script; plain `pip` may hit
-#    PEP 668 (externally-managed-environment) or a different Python
+# 3. Python deps for scripts/verify.py; --user targets the running interpreter.
+#    If PEP 668 blocks it, use a venv.
 python3 -m pip install --user numpy scipy pillow
 
-# 4. ImageMagick is used for denoising; librsvg/ghostscript for PDF and EPS output
-brew install imagemagick librsvg ghostscript
+# 4. ImageMagick for denoising; librsvg for PDF output
+brew install imagemagick librsvg
 ```
 
-The asset name follows `vtracer-<arch>-<os>[-musl].tar.gz`; Windows is
-`vtracer-x86_64-pc-windows-msvc.zip`. On Intel macOS use `x86_64-apple-darwin`.
+Pattern: `vtracer-<arch>-<os>[-musl].tar.gz`; Windows
+`vtracer-x86_64-pc-windows-msvc.zip`; Intel macOS `x86_64-apple-darwin`.
 
-Confirm the toolchain:
+Check:
 
 ```bash
 vtracer --version && svgo --version && magick -version | head -1 && \
 python3 -c "import numpy, scipy, PIL; print('deps ok')"
 ```
 
-`verify.py` also needs Chrome. It uses `$CHROME` if set, then
-`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, then any Chrome on
-`PATH`; the first two are macOS locations.
+`verify.py` needs Chrome: `$CHROME`, else the macOS app path
+`/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`, else Chrome or
+Chromium on `PATH`.
 
 ## Prepare the source
 
-Run from the directory that will hold the output, with the asset saved there as
-`source.png`. Any format works: Pillow reads the content, not the extension.
-
-Classify the artwork before touching it. Colour count alone misses scans, so
-measure gradient softness too: flat art is either flat or a hard edge, while a
-photograph is mostly gentle transition.
+Run in the output directory with the asset as `source.png`; Pillow reads content,
+not extension. Classify first: colour count misses scans, so measure gradient
+softness too.
 
 ```bash
 mkdir -p build
@@ -95,12 +78,11 @@ PY
 | reading | meaning |
 |---|---|
 | soft gradient above ~60% | photograph. Tracing posterises it; report and stop |
-| 30–60% | texture-heavy: scan, engraving, or JPEG paper grain. Expect 0.90–0.95, not 0.99 |
-| under 30%, few colours | flat art or line work, the case this skill is built for |
+| 30–60% | texture-heavy: scan, engraving, JPEG grain. Threshold a scan to two colours first; trace with `--simplify 1.5 --filter-speckle 6`; expect 0.90–0.97, not 0.99 |
+| under 30%, few colours | flat art or line work |
 
-Denoise into a new file, never over `source.png`. `verify.py` measures against
-that file, and a median filter also invents colours, so overwriting it would
-compare the trace to a copy of itself. Use denoising for JPEG blocking only.
+Denoise into a new file, never over `source.png`: `verify.py` measures against it,
+and a median filter invents colours. Denoise for JPEG blocking only.
 
 ```bash
 cp source.png build/clean.png                    # default
@@ -108,25 +90,23 @@ cp source.png build/clean.png                    # default
 magick source.png -statistic median 3 build/clean.png
 ```
 
-Then supersample from the cleaned copy. Cap the result at roughly 20 megapixels:
-tracing time grows with the square of the factor, and beyond that budget you are
-spending minutes for detail the tracer discards anyway.
+The tracer fits curves to region boundaries, more accurately on a large smooth
+image. Supersample from the cleaned copy, capped at 20 megapixels: time grows with
+the factor squared. 3× is the default; beyond it size grows faster than accuracy.
+The 20 MP cap drops it to 2× or 1× for larger sources, and lower factors cost
+accuracy. Detail below roughly one source pixel is unrecoverable at any factor.
 
 ```bash
 python3 - <<'PY'
 from PIL import Image
 im = Image.open("build/clean.png").convert("RGB")
 factor = 3
-while (im.width * factor) * (im.height * factor) > 12_000_000 and factor > 1:
+while (im.width * factor) * (im.height * factor) > 20_000_000 and factor > 1:
     factor -= 1
 im.resize((im.width * factor, im.height * factor), Image.LANCZOS).save("build/up3x.png")
 print("supersampled", factor, "x")
 PY
 ```
-
-A 1300 × 1650 engraving sits under the cap at 3× and takes around seven minutes.
-Dropping to 2× halves that and costs 0.10 SSIM, which only pays if the deadline
-matters more than the result.
 
 ## Trace
 
@@ -137,156 +117,97 @@ vtracer -i build/up3x.png -o build/trace.svg \
   --simplify 0.45 --path-precision 1 --optimize 2
 ```
 
-Supersampling matters because the tracer fits curves to region boundaries, and
-places them more accurately on a large smooth image than a small soft one. A 3×
-source is the working default; beyond that, file size grows faster than accuracy.
+**Flat artwork needs looser colour settings**: at the defaults, every anti-aliased
+edge becomes its own fill layer. Use 16/6 (gradient-step/color-precision) for flat
+art under ~5,000 colours with soft gradient under 30%, 24/5 for one-ink; the
+defaults suit local gradients and illustrations.
+`REFERENCE.md` has the measured trade-off.
 
-**Flat artwork needs looser colour settings.** At the defaults, every
-anti-aliased edge becomes its own fill layer. Measured on a flat logo:
-
-| `--gradient-step` / `--color-precision` | paths | size | SSIM |
-|---|---|---|---|
-| 3 / 8 (default) | 6,357 | 381 KB | 0.9940 |
-| 16 / 6 | 1,467 | 92 KB | 0.9917 |
-| 24 / 5 | 379 | 31 KB | 0.9897 |
-
-Use 16/6 for flat art with a few tones, 24/5 for one-ink artwork. The default
-settings suit gradients and illustrations.
-
-**Compression always runs.** If the trace exceeds roughly 120,000 paths, SVGO will
-take tens of minutes or never finish. Treat that as a signal to reduce the trace:
-drop the supersample factor to 2× or 1× and raise `--simplify` and
-`--filter-speckle`. Do not ship an uncompressed file. A trace that cannot be
-compressed is not a deliverable.
+**Compression always runs**: above roughly 120,000 paths SVGO can take many
+minutes or time out. Reduce the trace: 2× or 1×, higher `--simplify` and
+`--filter-speckle`. Never ship uncompressed.
 
 ## Add the viewBox
 
-vtracer writes `width` and `height` but no `viewBox`. Anything that scales the
-image then clips it, including `verify.py`.
+vtracer writes `width` and `height` but no `viewBox`, so anything that scales the
+image clips it; `verify.py` refuses to score a file without one.
 
 ```bash
 python3 - <<'PY'
 import re
 from PIL import Image
 W, H = Image.open("build/up3x.png").size
+CW, CH = Image.open("build/clean.png").size
 s = open("build/trace.svg").read()
 s = re.sub(r'width="\d+"\s+height="\d+"',
-           f'viewBox="0 0 {W} {H}" width="{W // 3}" height="{H // 3}"',
+           f'viewBox="0 0 {W} {H}" width="{CW}" height="{CH}"',
            s, count=1)
 open("build/trace.svg", "w").write(s)
 PY
 ```
 
-The viewBox stays in supersampled units for sub-pixel precision; `width` and
-`height` are set to the source's pixel size. Replace them with inches at delivery.
+The viewBox stays in supersampled units for sub-pixel precision; `width`/`height`
+are the source's pixel size, replaced with inches at delivery.
 
-## Compress
-
-Keep two files: the trace as written, and the compressed deliverable.
+## Compress and verify
 
 ```bash
 cp build/trace.svg out.uncompressed.svg                          # fidelity ceiling
 svgo -i build/trace.svg -o out.svg --precision 0 --multipass     # what ships
+
+python3 /path/to/image-to-svg/scripts/verify.py out.svg source.png
+python3 /path/to/image-to-svg/scripts/verify.py out.uncompressed.svg source.png
 ```
 
-The gap between them is the cost of compression on this artwork, and it is worth
-knowing per job: negligible on flat art, several points of SSIM on textured art.
-The uncompressed file is also what you re-derive from if a later step needs the
-original precision.
+Run both. The gap is compression cost: under a point on the eval fixtures,
+and large only when the trace was too detailed to compress cheaply. Keep
+the uncompressed file to re-derive at original precision.
 
-## Verify
+`verify.py` prints SSIM at full, half and quarter scale, CIEDE2000 percentiles, an
+element census and the pixel offset it applied. Point it at `source.png`, never
+`build/clean.png`.
 
-```bash
-python3 /path/to/image-to-svg/scripts/verify.py out.svg source.png               # ships
-python3 /path/to/image-to-svg/scripts/verify.py out.uncompressed.svg source.png  # ceiling
-```
+Judge against the artwork class:
 
-Run both. The difference between the two scores is what compression cost on this
-artwork; if it is large, the trace was too detailed to compress cheaply.
+| artwork | SSIM @1× | SSIM @¼ |
+|---|---|---|
+| Flat logo or icon | ≥ 0.985 | ≥ 0.98 |
+| Technical line art | ≥ 0.930 | ≥ 0.98 |
+| Poster, textured scan or crest | ≥ 0.900 | ≥ 0.93 |
 
-Requires Python 3, numpy, scipy, Pillow, and Chrome. It prints SSIM at full, half
-and quarter scale, CIEDE2000 percentiles, an element census, and the pixel offset
-it applied. Always point it at the untouched `source.png`, never at
-`build/clean.png`, or the comparison is against a filtered copy of the input.
+ΔE00 median < 2. Census: no `image`, `text`, `style`, base64/`data:`, `xlink:href`,
+external references or elements outside `verify.py`'s allowlist. Its built-in pass
+line (0.955/0.98) is a default, not the class gate; `evals/scripts/run.py` gates
+SSIM @1× and path count on the traced fixtures, and exits non-zero when a case fails.
 
-| metric | target |
-|---|---|
-| SSIM @1× | ≈ 0.96 |
-| SSIM @¼ | 0.98–0.99 |
-| ΔE00 median | < 2 |
-| census | no `image`, `text`, `style`, base64 or `data:` |
-
-An exact match is not achievable. A raster edge is a half-pixel transition; a path
-edge is hard. Every metric measures that difference, which is why the reduced-scale
-figures carry more information than the full-size one.
-
-### Measurement errors
-
-**Missing viewBox.** The common failure, and it produces a plausible score rather
-than an obviously wrong one: 0.6–0.9 depending on how much of the canvas survived.
-`verify.py` rewrites `width` and `height` but cannot invent a viewBox, so check the
-file before reading anything into the number.
-
-**Offset.** A few pixels of displacement between render and source can halve the
-score. `verify.py` searches integer offsets and reports the one it applied.
-
-**Previews.** An embedded thumbnail shows that the file is not blank. It cannot
-show dropped detail or missing paths. Do not use one as a fidelity measurement.
-
-## Limits
-
-| source | outcome |
-|---|---|
-| Flat colour, hard edges, large type | Indistinguishable at 1:1 |
-| Flat colour with fine line art | Close; edges soften slightly |
-| Gradients across large areas | Banded; no parameter setting recovers them |
-| Photograph | Not a vectorisation task |
-| Screenshot or UI | Accurate; already flat colour |
-| Scanned document | Depends on paper texture; threshold to two colours first |
-
-Detail below roughly one source pixel is not recoverable, at any supersampling
-factor.
+An exact match is not achievable — a raster edge is a half-pixel transition, a path
+edge is hard — so reduced-scale figures say more.
 
 ## Failure modes
 
 | symptom | cause |
 |---|---|
-| Score far below the artwork's class, image visually correct | missing `viewBox` |
-| ~0.5 with doubled edges in the diff | render offset from the source |
+| `verify.py` exits, no score | missing `viewBox`; add one |
+| Score far below the class, image correct | wrong `viewBox` (source pixels instead of supersampled) |
+| ~0.5 with doubled edges | a few pixels of offset; `verify.py` reports it |
 | Black rectangle behind the artwork | alpha flattened during preparation |
 | Flat areas slightly off-colour | gradient collapsed by `--color-precision` or `--gradient-step` |
 | Solid rectangles over the artwork | background traced as geometry |
 | Thin strokes missing | `--filter-speckle` too high |
 | Corners visibly rounded | `--simplify` too high |
 | Path count changed sharply after an edit | a different resampler was used |
+| Preview looks fine | a thumbnail proves only that the file is not blank |
 
-## Isolating one element
+## Special cases
 
-1. Crop with a margin.
-2. Flood-fill from the crop border to build an alpha mask. Only border-connected
-   background is removed; interior light areas stay opaque.
-3. Composite the crop onto the intended background, then trace it.
-4. Clip the group to the crop box and position it with a translate.
+**Isolating one element.** Crop with a margin and flood-fill from its border for an
+alpha mask: only border-connected background is removed; interior light areas stay
+opaque. Composite onto the intended background and trace, then clip the group to
+the crop box and translate it. A plain colour threshold fails with two backgrounds,
+leaving solid blocks over the artwork; overlapping crops leak, so define clear
+zones and clip every group.
 
-A plain colour threshold fails when the crop contains two backgrounds: it leaves
-solid blocks of each colour over the artwork. Overlapping crops leak into each
-other; define clear zones for neighbouring art and clip every group.
-
-## Editing text in a finished trace
-
-Text is converted to outlines, so this is a geometry edit.
-
-1. Find the same glyph elsewhere in the artwork, in the same face, weight and
-   size.
-2. Scale it to the target letter's width.
-3. Reconstruct the background from a plane fitted to the surrounding pixels plus
-   grain sampled from an empty area. A flat fill is visible as a rectangle.
-4. Re-trace the entire image so all paths come from one run.
-
-## Files
-
-- `scripts/verify.py`: the verification described above.
-- `REFERENCE.md`: parameter reference, preprocessing checks, and delivery formats.
-- `evals/`: five real fixtures and a harness. Run `python3 evals/run.py` after any
-  change to this skill; it exits non-zero when a score drops. The photograph in
-  that corpus exists to catch a version that starts tracing everything.
+**Editing text in a finished trace.** Find the same glyph elsewhere — same face,
+weight and size — and scale it to the target width. Rebuild the background from a
+plane fitted to surrounding pixels plus grain from an empty area; a flat fill shows
+as a rectangle. Re-trace the whole image so all paths come from one run.

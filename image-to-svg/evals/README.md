@@ -1,64 +1,42 @@
 # Evals
 
-Five fixtures, one harness, one baseline. Any change to the skill has to keep
-these numbers or explain why they moved.
+Five fixtures, one baseline: a skill change keeps these numbers or explains why.
 
 ```bash
-python3 evals/scripts/run.py            # run, compare, and write output/report.html
-python3 evals/scripts/run.py --update   # accept the current results as the new baseline
+python3 evals/scripts/run.py            # run, compare, write evals/output/report.html
+python3 evals/scripts/run.py --update   # accept baseline
 python3 evals/scripts/run.py --only diagram --no-report
 ```
 
-Exit code is the number of regressions, so it drops into CI unchanged.
+Run from the skill root. Exit code is the regression count. `--update` rewrites `baseline.json`, the last
+known good run, not an aspiration: accept only numbers that improve one case and
+weaken none.
 
-## The fixtures
+Wikimedia Commons files in `samples/`, no network; licences in `SOURCES.md`.
 
-Real files from Wikimedia Commons, committed here so a run needs no network.
-Licences and source URLs are recorded in `SOURCES.md`.
-
-| fixture | what it tests | expected | gate |
+| fixture | tests | expected | gate |
 |---|---|---|---|
 | `logo-flat.jpg` | flat black type on white | trace | SSIM ≥ 0.985 |
 | `diagram.png` | technical line drawing, small labels | trace | SSIM ≥ 0.930 |
-| `poster.jpg` | flat-colour poster, JPEG with paper texture | trace | SSIM ≥ 0.900 |
+| `poster.jpg` | flat-colour poster, JPEG paper texture | trace | SSIM ≥ 0.900 |
 | `emblem.jpg` | detailed flat-colour crest | trace | SSIM ≥ 0.900 |
 | `photo.jpg` | a photograph | **refuse** | soft gradient > 60% |
 
-The set covers one flat logo, one technical drawing, one detailed crest, one
-poster, and one photograph. Between them they exercise few-colour flat art,
-fine line work, many small shapes, JPEG texture, and the refusal path.
-
-The photo is the important one. A harness that only tests successes will happily
-reward a skill that traces everything.
-
-The run writes `output/report.html` on the way out, so a single command produces
-the SVGs, the baseline and the page you look at. `--no-report` skips it.
+The photo is the negative control: a harness testing only successes rewards
+tracing everything.
 
 ## What a run checks
 
-For each traceable fixture the harness executes the documented pipeline:
-supersample, trace, insert the viewBox, compress, verify. It records SSIM at 1×
-and ¼, ΔE00 median, path count, bytes and wall-clock seconds.
+The harness runs the pipeline per traceable fixture (supersample,
+trace, viewBox, compress, verify) and records SSIM at 1× and ¼, ΔE00 median,
+paths, bytes and seconds. A case fails if:
 
-Per case it fails if:
-
-- SSIM falls more than `TOLERANCE` (0.01) below the baseline
-- SSIM lands under the case's gate
-- path count exceeds the case's cap
-- a fixture that should be refused gets traced anyway
-- compression cannot complete (it is never skipped; the case fails instead)
-
-## Setting the baseline
-
-`baseline.json` is whatever the skill produced when it was last known good. It is
-not an aspiration. It is a record of what the skill last produced. When you
-improve the skill, `--update` only
-after confirming the new numbers are better on at least one case and no worse on
-the rest.
+- SSIM drops more than `TOLERANCE` (0.03) below baseline, or under the gate
+- path count over the case's cap
+- a fixture that should be refused gets traced
+- compression must complete; a failure aborts the run
 
 ## What this does not measure
 
-Whether the instructions are followable. The harness runs the pipeline itself; it
-does not read the prose. For that, give the skill to an agent with no context and
-watch where it stalls. That is a separate exercise, and it found more real
-defects than any numeric check.
+Whether the instructions are followable: the harness runs the pipeline, never the
+prose. Give the skill to a fresh agent and watch where it stalls.

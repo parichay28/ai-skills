@@ -1,7 +1,6 @@
 # Eval fixtures
 
-Downloaded from Wikimedia Commons. Licences as recorded
-by the Commons API on fetch; attribution is preserved here.
+From Wikimedia Commons; licences recorded below.
 
 | fixture | what it exercises | licence | source |
 |---|---|---|---|

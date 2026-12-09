@@ -1,155 +1,86 @@
 # image-to-svg: reference
 
-## How tracing works
-
-Two stages, in order:
-
-1. The image is segmented into regions of similar colour.
-2. Curves are fitted around each region's boundary.
-
-Parameter changes affect region formation and boundary simplification. None of
-them add information that is absent from the source.
-
 ## Parameters
 
-```bash
-vtracer -i up3x.png -o trace.svg \
-  --clustering color-cluster --mode spline \
-  --filter-speckle 3 --color-precision 8 --gradient-step 3 \
-  --simplify 0.45 --path-precision 1 --optimize 2
-```
+Two stages: segment into similar-colour regions, fit curves around each boundary. Parameters change both stages; none add detail absent from the source. Command: `SKILL.md` §Trace.
 
 | flag | effect | guidance |
 |---|---|---|
 | `--clustering color-cluster` | region formation | default; alternatives degrade flat artwork |
-| `--filter-speckle N` | discards regions below N px | low keeps noise, high removes thin strokes |
-| `--color-precision N` | bits per channel | maximum; lower values band gradients |
-| `--gradient-step N` | colour delta between layers | moderate; lowering it increases size for little gain |
-| `--simplify N` | curve tolerance in px | vendor suggests 1–2.5; lower values keep fine line art at the cost of size |
-| `--path-precision N` | decimal places | one or two is sufficient at 3× |
-| `--optimize N` | rewrites path data (relative commands, shorthand) | cuts bytes ~35%, leaves colours untouched |
+| `--filter-speckle` | drops regions under N px | low keeps noise, high removes thin strokes |
+| `--color-precision` | bits per channel | maximum; lower values band gradients |
+| `--gradient-step` | colour delta between layers | moderate; lowering adds size for little gain |
+| `--simplify` | curve tolerance in px | lower keeps fine line art, costs size |
+| `--path-precision` | decimal places | one or two suffice at 3× |
+| `--optimize` | path data rewrite (relative commands, shorthand) | level 2 is the working default |
 
-Two presets cover most artwork:
+Presets (`--gradient-step`/`--color-precision`): 16/6 flat art, 24/5 one-ink; defaults for local gradients.
 
-```bash
-# flat art: logos, icons, screenshots
---gradient-step 16 --color-precision 6
-
-# one-ink artwork, maximum smallness
---gradient-step 24 --color-precision 5
-```
-
-Both collapse anti-aliased edges into the fill they belong to. Measured on a flat
-logo: 6,357 paths / 381 KB at the defaults versus 1,467 / 92 KB at 16/6, for 0.002
-SSIM.
+| `--gradient-step`/`--color-precision`, flat logo at 3× | paths | size | SSIM |
+|---|---|---|---|
+| 3 / 8 (default) | 6,357 | 381 KB | 0.9940 |
+| 16 / 6 | 1,467 | 92 KB | 0.9917 |
+| 24 / 5 | 379 | 31 KB | 0.9897 |
 
 ## Compression
 
-```bash
-svgo -i trace.svg -o out.svg --precision 0 --multipass
-```
+Command: `SKILL.md` §Compress and verify.
 
-Rounding to whole units is coarser than the trace's own precision: tracing writes
-one decimal (0.1 unit), SVGO then rounds to whole units (0.5 unit worst case). In
-a 3× coordinate space that is 0.17 source pixels, and it typically halves the file
-size. Measured error does not change; if a later step needs the original decimals,
-keep the pre-SVGO trace.
+At `--precision 0`, SVGO rounds to whole units where tracing wrote one decimal (0.1 unit): 0.5 unit worst case, 0.17 source pixels at 3×, typically half the size. Negligible.
 
-`removeViewBox` and `removeTitle` are inactive in SVGO 4's default preset, so
-disabling them changes nothing there. They matter only when pinning an older SVGO,
-where both are on by default:
+SVGO 4 keeps `viewBox` and `<title>` intact by default. An older pinned SVGO may not: `removeViewBox` strips the coordinate system, `removeTitle` the metadata, `removeDimensions` drops width/height, keeping the viewBox. Confirm all three.
 
-| plugin | effect |
-|---|---|
-| `removeViewBox` | removes the coordinate system |
-| `removeDimensions` | removes `width`/`height`, keeping the viewBox |
-| `removeTitle` | removes document metadata |
+SVGO rewrites path data without changing geometry, cutting a trace by roughly half. picosvg, built for icons, normalises to absolute coordinates and tends to inflate traced artwork; `svgcleaner` is unmaintained.
 
-### Why SVGO
-
-Measured on the eval corpus, raw trace → compressed:
-
-| fixture | raw | SVGO `--precision 0 --multipass` | picosvg 0.22 |
-|---|---|---|---|
-| flat logo | 207 KB | **92 KB (−56%)** | 354 KB (+71%) |
-| technical diagram | 2.5 MB | **504 KB (−80%)** | 5.1 MB (+106%) |
-
-picosvg normalises to absolute coordinates and is built for icon-sized files; on
-traced artwork it inflates them. `svgcleaner` has no package and has not been
-maintained since 2020. SVGO is the compressor.
-
-SVGO's cost grows sharply with path count: a 522,000-path trace did not finish
-`--multipass` in 42 minutes, and a single pass did not finish in 15. Compression is
-mandatory, so the answer is to make the trace compressible — retrace at a lower
-supersample factor, or with a looser `--simplify` and higher `--filter-speckle`,
-until it completes. On a textured scan, dropping 3× to 2× moved the trace from
-272,000 paths to 67,000 and let SVGO finish in under four minutes.
-
-Path count and segment count diverge under compression. Optimisers convert
-near-straight cubics into lines and merge points, so segment count can fall by a
-third while path count barely changes. Editors operate on paths; transfer size
-depends on bytes.
+Compression time grows with path count. Optimisers turn near-straight cubics into lines and merge points, so segments can fall by a third while path count barely moves. Editors use paths; transfer uses bytes.
 
 ## Preprocessing checks
 
 | check | consequence |
 |---|---|
-| Effective PPI at final size | below ~150 PPI at print size is the usual reason to vectorise; above it, resolution is not the constraint |
-| Alpha channel | irrelevant for a solid background; essential when the artwork must be isolated |
-| Colour profile | a CMYK source shifts when converted to sRGB; confirm which profile is authoritative |
-| JPEG artefacts | blocking produces spurious regions; denoise first and never re-save a JPEG before tracing |
-| DPI metadata | has no bearing on output; only pixel dimensions and final size matter |
+| Effective PPI at final size | below ~150 PPI is the usual reason to vectorise; above, resolution is not the constraint |
+| Alpha channel | irrelevant on a solid background; essential to isolate artwork |
+| Colour profile | CMYK shifts when converted to sRGB; confirm the authoritative profile |
+| JPEG artefacts | blocking creates spurious regions; denoise first, never re-save a JPEG before tracing |
+| DPI metadata | irrelevant; only pixel dimensions and final size matter |
 
 ## Expected results
 
-Scores track edge density, because anti-aliasing error lives on edges.
+Scores track edge density: anti-aliasing error lives on edges.
 
 | artwork | SSIM @1× | ΔE00 median | pixels under 3 |
 |---|---|---|---|
 | Flat logo or icon, few tones | 0.99–0.999 | ≈ 0.2 | > 97% |
-| Poster or certificate, clean PNG source | 0.96–0.98 | ≈ 0.5 | 85–95% |
-| Poster or certificate from JPEG, paper texture | 0.90–0.94 | ≈ 2 | 70–85% |
-| Engraving or textured scan | 0.93–0.97 | 1–2 | 75–90% |
+| Flat-colour poster, clean PNG source | 0.96–0.98 | ≈ 0.5 | 85–95% |
+| Poster from JPEG, paper texture | 0.90–0.94 | ≈ 2 | 70–85% |
+| Textured scan or engraving | 0.93–0.97 | 1–2 | 75–90% |
 | Dense illustration | 0.94–0.96 | 2–3 | 70–80% |
 
-File size and path count track texture, not importance: an engraving can produce
-500,000 paths and 100 MB at the defaults.
+Size and path count track texture, not importance; flat art should reach 0.99+. A flat-colour result far below range: check the measurement first.
 
-The 0.96 figure quoted in SKILL.md is the middle row. A simple logo scoring 0.96
-is far below what that artwork should reach.
-
-Results materially below these figures on flat-colour artwork indicate a
-measurement error before they indicate a tracing error.
+| source | outcome |
+|---|---|
+| Flat colour, hard edges, large type | Indistinguishable at 1:1 |
+| Flat colour with fine line art | Close; edges soften slightly |
+| Gradients across large areas | Banded; no parameter setting recovers them |
+| Photograph | Not a vectorisation task |
+| Screenshot or UI | Accurate; already flat colour |
+| Scanned document | Depends on paper texture; threshold to two colours first |
 
 ## Verification
 
-```bash
-python3 scripts/verify.py out.svg source.png [--width N]
-```
+`verify.py out.svg source.png [--width N]` (SKILL.md §Compress and verify). Judge against the class range above, not its built-in default pass line.
 
-| metric | target |
-|---|---|
-| SSIM @1× | ≥ 0.955 (the flat-colour norm is ≈0.96; the gate sits just below it to tolerate anti-aliasing differences) |
-| SSIM @¼ | ≥ 0.98 |
-| ΔE00 median | < 2 (roughly one just-noticeable difference at ΔE00) |
-| ΔE00 p99 | informational; edges dominate |
-| census | no `image`, `text`, `style`, base64 or `data:` |
+The census must pass `verify.py`'s allowlist check. For colour by hand, use region medians: a patch beside text or line work includes the anti-aliased edge and overstates the difference.
 
-`verify.py` reports per-pixel ΔE00: median, p99, and the share of pixels under 3.
-When comparing colour by hand instead, use medians over whole regions. A patch
-chosen next to text or line work includes the anti-aliased edge and overstates the
-difference.
-
-Once the score plateaus, further parameter changes trade size or detail for
-differences below measurement noise. The remaining error is anti-aliasing.
+Once the score plateaus, further changes trade size or detail for differences below measurement noise. The remaining error is anti-aliasing.
 
 ## Delivery
 
 | requirement | format |
 |---|---|
-| Print master | SVG with physical dimensions, plus a vector PDF |
-| Recipient cannot open SVG | JPEG at 2400–3000 px on the long edge, enough for a high-density phone screen and still a few hundred KB |
+| Print master | SVG with physical dimensions (width/height in inches), plus a vector PDF (`rsvg-convert -f pdf -o out.pdf out.svg`) |
+| Recipient cannot open SVG | JPEG, 2400–3000 px long edge; a high-density phone screen, a few hundred KB |
 | Screen viewing | SVG with `width="100%"`, or a JPEG |
 
-Confirm the aspect ratio against the final medium, and confirm which formats the
-recipient's software opens.
+Confirm the aspect ratio against the final medium and the formats the recipient's software opens.

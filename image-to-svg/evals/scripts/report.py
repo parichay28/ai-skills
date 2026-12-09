@@ -67,9 +67,10 @@ def row(name, d):
 
     if d.get("action") == "refused" or not os.path.exists(comp):
         left = f"<img src='{src}' alt='{name} original'>" if src else ""
+        soft = d.get("soft_gradient")
+        detail = f" at {soft:.0f}% soft gradient" if soft is not None else ""
         right = ("<div class='refused'><strong>No SVG.</strong> Classified as a "
-                 f"photograph at {d.get('soft_gradient', 0):.0f}% soft gradient. "
-                 "Tracing it would posterise the image.</div>")
+                 f"photograph{detail}. Tracing it would posterise the image.</div>")
         return (f"<section><h2>{name}</h2><p class=note>{NOTES.get(name,'')}</p>"
                 f"<div class=pair><figure>{left}<figcaption>original</figcaption></figure>"
                 f"<figure>{right}<figcaption>output</figcaption></figure></div>"
@@ -141,7 +142,7 @@ def main():
     args = ap.parse_args()
 
     if not os.path.exists(BASELINE):
-        raise SystemExit("no baseline.json; run `python3 evals/run.py --update` first")
+        raise SystemExit("no baseline.json; run `python3 evals/scripts/run.py --update` first")
     raw = json.load(open(BASELINE))
     meta = raw.pop("_meta", {})
     data = raw
