@@ -13,9 +13,8 @@ Exit code is the number of regressions, so it drops into CI unchanged.
 
 ## The fixtures
 
-Real files from Wikimedia Commons, fetched by `fetch_samples.py`. Licences and
-source URLs are recorded in `SOURCES.md`; re-running the fetcher reproduces the
-corpus.
+Real files from Wikimedia Commons, committed here so a run needs no network.
+Licences and source URLs are recorded in `SOURCES.md`.
 
 | fixture | what it tests | expected | gate |
 |---|---|---|---|
