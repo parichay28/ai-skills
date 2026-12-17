@@ -23,4 +23,4 @@ npx skills add parichay28/ai-skills --skill image-to-svg -g
 
 | skill | what it does |
 |---|---|
-| [`image-to-svg`](image-to-svg/) | Converts a JPEG or PNG into an SVG made of real paths, then verifies it against the source with SSIM and CIEDE2000. Ships five eval fixtures and a baseline so changes are measured, not assumed. |
+| [`image-to-svg`](image-to-svg/) | Converts a JPEG or PNG into an SVG made of real paths, then verifies it against the source with SSIM and CIEDE2000. |
